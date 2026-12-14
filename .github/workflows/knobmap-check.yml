@@ -1,4 +1,4 @@
-name: Knob map check
+name: Knob map and logo check
 
 on:
   pull_request:
@@ -17,3 +17,5 @@ jobs:
         run: python knobmap/check_knobmap.py
       - name: Checker tests
         run: python -m unittest discover -s knobmap/tests -v
+      - name: Boot logo data matches its model
+        run: python branding/gen_boot_logo.py --check
