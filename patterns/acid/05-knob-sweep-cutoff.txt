@@ -1,0 +1,18 @@
+# One note repeated, for comparing cutoff settings; render with different cut values
+bpm 130
+cut 70
+res 110
+env 60
+decay 40
+drive 0
+wave saw
+loops 1
+steps
+C2
+C2
+C2
+C2
+C2
+C2
+C2
+C2

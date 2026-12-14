@@ -1,0 +1,25 @@
+# High resonance and env mod with drive at 96: the squelchy end of the range
+bpm 138
+cut 30
+res 120
+env 120
+decay 70
+drive 96
+wave saw
+steps
+A1
+A1
+A2 S
+A1
+.
+A1
+G2 S
+A1
+C2
+.
+A1
+D#2 S
+A1
+A2
+.
+E2 S
