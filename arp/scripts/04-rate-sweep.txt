@@ -1,0 +1,12 @@
+# One held pair while the retrig rate goes up, as on the RTE setting.
+bpm 120
+mode updn
+oct 2
+rate 1/8
+0 on 57 64
+8 rate 1/12
+16 rate 1/16
+24 rate 1/24
+32 rate 1/32
+40 off 57 64
+end 42
