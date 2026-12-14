@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TX-6 MIDI monitor (modded-samples)</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e2e2de;
+    --accent: #e8590c; --ok: #2b8a3e; --warn: #b8860b; --hit: #ffe8cc;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161618; --panel: #1f1f22; --ink: #ececec; --muted: #9a9aa0; --line: #333338; --hit: #5a3410; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); }
+  header { padding: 16px 20px 8px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  p.sub { margin: 0; color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; padding: 10px 20px 24px; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line);
+           background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status.ok { color: var(--ok); } .status.bad { color: #c92a2a; }
+  label { font-size: 13px; }
+  input[type=text] { font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px;
+                     background: var(--bg); color: var(--ink); }
+  .ports label { display: inline-flex; gap: 4px; align-items: center; margin-right: 12px; }
+  /* control grid */
+  .grid { display: grid; grid-template-columns: 70px repeat(6, 1fr); gap: 4px; font-size: 12px; }
+  .grid div { text-align: center; padding: 6px 2px; border-radius: 6px; background: var(--bg);
+              font-variant-numeric: tabular-nums; transition: background .4s; }
+  .grid .lab { text-align: left; color: var(--muted); background: none; }
+  .grid .hd { background: none; font-weight: 600; }
+  .grid .hit { background: var(--hit); transition: none; }
+  .extras { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 8px; font-size: 12px; }
+  .extras div { text-align: center; padding: 6px 2px; border-radius: 6px; background: var(--bg); transition: background .4s; }
+  .extras .hit { background: var(--hit); transition: none; }
+  .extras small { display: block; color: var(--muted); }
+  /* steps */
+  ol.steps { margin: 0; padding-left: 20px; font-size: 13px; }
+  ol.steps li { margin-bottom: 8px; }
+  ol.steps li.active { font-weight: 600; }
+  ol.steps .res { display: block; font-weight: normal; color: var(--muted); font-size: 12px;
+                  font-family: ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+  ol.steps li.done .res { color: var(--ok); }
+  ol.steps li.empty .res { color: var(--warn); }
+  /* log */
+  .log { height: 360px; overflow: auto; font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+         border: 1px solid var(--line); border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 3px 8px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--panel); font-weight: 600; }
+  td.num { text-align: right; }
+  .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .findings { font-size: 13px; }
+  .findings dt { font-weight: 600; margin-top: 6px; }
+  .findings dd { margin: 2px 0 0 0; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>TX-6 MIDI monitor</h1>
+  <p class="sub">Records exactly what a teenage engineering TX-6 sends, for the modded-samples "TX-6 map" mod.
+    Runs entirely in this page: nothing is uploaded. Use Chrome or Edge.</p>
+</header>
+<main>
+  <div style="display:grid; gap:14px; align-content:start">
+    <section>
+      <h2>1. Connect</h2>
+      <div class="row">
+        <button id="connect" class="primary">Connect MIDI</button>
+        <span id="status" class="status">Not connected.</span>
+      </div>
+      <div id="ports" class="ports"></div>
+      <div class="row" style="margin-top:8px">
+        <label>TX-6 firmware <input id="fw" type="text" value="1.3.3" size="8"></label>
+        <label>Connection <input id="conn" type="text" value="USB-C to PC" size="14"></label>
+        <label><input id="hideClock" type="checkbox" checked> Hide clock in log</label>
+      </div>
+      <div class="note">Put the TX-6 in controller mode first. Clock and transport are counted even when hidden.</div>
+    </section>
+
+    <section>
+      <h2>2. Live view (channel <span id="chanLabel">any</span>)</h2>
+      <div class="grid" id="grid"></div>
+      <div class="extras" id="extras"></div>
+      <div class="note" id="other">No messages yet.</div>
+    </section>
+
+    <section>
+      <h2>3. Guided test</h2>
+      <div class="row">
+        <button id="stepStart" class="primary" disabled>Start step 1</button>
+        <button id="stepDone" disabled>Done</button>
+        <button id="stepSkip" disabled>Skip</button>
+      </div>
+      <ol class="steps" id="steps"></ol>
+    </section>
+  </div>
+
+  <div style="display:grid; gap:14px; align-content:start">
+    <section>
+      <h2>4. What we learned</h2>
+      <dl class="findings" id="findings"><dd>Run the guided test to fill this in.</dd></dl>
+    </section>
+    <section>
+      <h2>5. Log</h2>
+      <div class="row">
+        <button id="csv">Download CSV</button>
+        <button id="json">Download report (JSON)</button>
+        <button id="clear">Clear</button>
+        <span class="status" id="count">0 messages</span>
+      </div>
+      <div class="log" id="logbox">
+        <table><thead><tr><th>ms</th><th>port</th><th>bytes</th><th>ch</th><th>type</th><th>TX-6 control</th>
+          <th>value</th></tr></thead><tbody id="log"></tbody></table>
+      </div>
+      <div class="note">Send the JSON report (or the CSV) back in the project thread. The CSV also replays through
+        <code>tx6map/build/tx6_replay</code> to show what the Model:Samples would do.</div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+// What TE's guide says the TX-6 sends in controller mode (channel 1). The test checks each of these.
+const ROWS = ["fader", "upper knob", "middle knob", "lower knob", "button"];
+const EXTRAS = { 31: "encoder", 32: "enc button", 33: "FX I", 34: "FX II", 35: "shift", 36: "aux", 37: "cue" };
+function controlName(cc) {
+  if (cc >= 1 && cc <= 30) return ROWS[Math.floor((cc - 1) / 6)] + " " + ((cc - 1) % 6 + 1);
+  return EXTRAS[cc] || "";
+}
+const STEPS = [
+  { id: "fader1", text: "Pull fader 1 all the way down, then push it slowly all the way up.", expect: [1] },
+  { id: "fader6", text: "Same with fader 6.", expect: [6] },
+  { id: "upper1", text: "Turn the upper knob of channel 1 fully left, then fully right.", expect: [7] },
+  { id: "middle1", text: "Same with the middle knob of channel 1.", expect: [13] },
+  { id: "lower1", text: "Same with the lower knob of channel 1.", expect: [19] },
+  { id: "upper6", text: "Same with the upper knob of channel 6.", expect: [12] },
+  { id: "button1", text: "Press track button 1, hold it for a second, release. Then do it again.", expect: [25] },
+  { id: "encR", text: "Turn the encoder 3 clicks right, slowly. Then 5 clicks fast.", expect: [31] },
+  { id: "encL", text: "Turn the encoder 3 clicks left, slowly. Then 5 clicks fast.", expect: [31] },
+  { id: "encBtn", text: "Press and release the encoder.", expect: [32] },
+  { id: "fx", text: "Press and release FX I, then FX II.", expect: [33, 34] },
+  { id: "shift", text: "Press and release SHIFT. Then hold SHIFT and move fader 1 and the upper knob 1.", expect: [35] },
+  { id: "auxcue", text: "Press and release AUX, then CUE.", expect: [36, 37] },
+  { id: "transport", text: "If the TX-6 has a play/stop or tempo control in this mode, use it (start, wait 4 s, stop). Otherwise skip.", expect: [] },
+  { id: "idle", text: "Touch nothing for 5 seconds (checks for anything sent on its own).", expect: [] },
+];
+
+const t0 = performance.now();
+let midi = null, log = [], stepIdx = -1, stepStartIdx = 0, results = {}, clockCount = 0, clockTimes = [];
+const enabled = new Map();      // port id -> bool
+const els = id => document.getElementById(id);
+
+// ---------- live grid ----------
+const gridCells = {};
+(function buildGrid() {
+  const g = els("grid");
+  g.insertAdjacentHTML("beforeend", `<div class="lab"></div>` + [1,2,3,4,5,6].map(n => `<div class="hd">${n}</div>`).join(""));
+  [["upper knob", 7], ["middle knob", 13], ["lower knob", 19], ["button", 25], ["fader", 1]].forEach(([name, base]) => {
+    g.insertAdjacentHTML("beforeend", `<div class="lab">${name}</div>`);
+    for (let i = 0; i < 6; i++) {
+      const d = document.createElement("div"); d.textContent = "–"; d.title = "CC " + (base + i);
+      g.appendChild(d); gridCells[base + i] = d;
+    }
+  });
+  const x = els("extras");
+  Object.entries(EXTRAS).forEach(([cc, name]) => {
+    const d = document.createElement("div"); d.innerHTML = `<small>${name}</small><span>–</span>`; d.title = "CC " + cc;
+    x.appendChild(d); gridCells[cc] = d;
+  });
+})();
+function flash(cc, value) {
+  const d = gridCells[cc]; if (!d) return;
+  const span = d.querySelector("span") || d;
+  span.textContent = cc == 31 ? (value < 64 ? "+" + value : String(value - 128)) + " (" + value + ")" : value;
+  d.classList.add("hit"); clearTimeout(d._t); d._t = setTimeout(() => d.classList.remove("hit"), 120);
+}
+
+// ---------- steps ----------
+function renderSteps() {
+  els("steps").innerHTML = STEPS.map((s, i) => {
+    const r = results[s.id];
+    const cls = i === stepIdx ? "active" : r ? (r.count ? "done" : "empty") : "";
+    return `<li class="${cls}">${s.text}${r ? `<span class="res">${escapeHtml(r.summary)}</span>` : ""}</li>`;
+  }).join("");
+  const next = stepIdx < 0 ? STEPS.findIndex(s => !results[s.id]) : -1;
+  els("stepStart").disabled = !midi || stepIdx >= 0 || next < 0;
+  els("stepStart").textContent = next < 0 ? "All steps done" : `Start step ${next + 1}`;
+  els("stepDone").disabled = stepIdx < 0;
+  els("stepSkip").disabled = stepIdx < 0;
+}
+function escapeHtml(s) { return s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]); }
+function summarize(msgs, expect) {
+  if (!msgs.length) return { count: 0, summary: "Nothing received." };
+  const by = new Map();
+  for (const m of msgs) {
+    const key = m.type === "CC" ? `ch${m.ch} CC ${m.d1}` : `${m.type}${m.ch ? " ch" + m.ch : ""}`;
+    if (!by.has(key)) by.set(key, { key, cc: m.type === "CC" ? m.d1 : null, vals: [] });
+    by.get(key).vals.push(m.type === "CC" ? m.d2 : m.d1);
+  }
+  const lines = [];
+  for (const g of by.values()) {
+    const v = g.vals, uniq = [...new Set(v)];
+    let s = `${g.key}${g.cc != null && controlName(g.cc) ? " (" + controlName(g.cc) + ")" : ""}: ${v.length} msg`;
+    if (g.cc != null) s += uniq.length <= 12 ? `, values ${uniq.join(" ")}` :
+      `, first ${v[0]}, last ${v[v.length - 1]}, min ${Math.min(...v)}, max ${Math.max(...v)}, ${uniq.length} distinct`;
+    lines.push(s);
+  }
+  const seen = new Set(msgs.filter(m => m.type === "CC").map(m => m.d1));
+  const missing = expect.filter(cc => !seen.has(cc));
+  if (missing.length) lines.push(`Expected CC ${missing.join(", ")} (TE guide) but did not see it.`);
+  return { count: msgs.length, summary: lines.join("\n"), groups: [...by.values()].map(g => ({ key: g.key, values: g.vals })) };
+}
+els("stepStart").onclick = () => {
+  stepIdx = STEPS.findIndex(s => !results[s.id]); stepStartIdx = log.length; renderSteps();
+};
+function endStep(skip) {
+  const s = STEPS[stepIdx];
+  const msgs = log.slice(stepStartIdx).filter(m => m.type !== "clock");
+  results[s.id] = skip ? { count: 0, summary: "Skipped.", skipped: true } : summarize(msgs, s.expect);
+  stepIdx = -1; renderSteps(); renderFindings();
+}
+els("stepDone").onclick = () => endStep(false);
+els("stepSkip").onclick = () => endStep(true);
+
+// ---------- findings ----------
+function groupFor(id, cc) {
+  const r = results[id]; if (!r || !r.groups) return null;
+  return r.groups.find(g => g.key.endsWith("CC " + cc)) || null;
+}
+function renderFindings() {
+  const f = [];
+  const chans = [...new Set(log.filter(m => m.type === "CC").map(m => m.ch))];
+  f.push(["Channel(s) used", chans.length ? chans.join(", ") + (chans.length === 1 && chans[0] === 1 ? " (matches TE guide)" : "") : "no CCs yet"]);
+  const fd = groupFor("fader1", 1);
+  if (fd) {
+    const v = fd.values, first = v[0], last = v[v.length - 1];
+    f.push(["Fader direction", first > last ? `top sends LOW (first ${first}, last ${last}): faders are inverted, set FDIR INV` :
+                                             `top sends HIGH (first ${first}, last ${last}): normal`]);
+    f.push(["Fader range", `${Math.min(...v)} to ${Math.max(...v)}, ${new Set(v).size} distinct values`]);
+  }
+  const kn = groupFor("upper1", 7);
+  if (kn) f.push(["Knob range", `${Math.min(...kn.values)} to ${Math.max(...kn.values)}`]);
+  const bt = groupFor("button1", 25);
+  if (bt) f.push(["Track button", new Set(bt.values).size > 1 ? `sends ${[...new Set(bt.values)].join(" / ")}: momentary (press and release)` :
+                                  `only sends ${bt.values[0]}: latching or press-only`]);
+  const er = groupFor("encR", 31), el = groupFor("encL", 31);
+  if (er || el) f.push(["Encoder", `right: ${er ? [...new Set(er.values)].join(" ") : "?"}; left: ${el ? [...new Set(el.values)].join(" ") : "?"}` +
+                         (er && el && er.values.every(v => v < 64) && el.values.every(v => v > 64) ? " (two's complement: 1 = +1, 127 = -1)" :
+                          er && el && er.values.every(v => v > 64) && el.values.every(v => v < 64) ? " (offset 64: 65 = +1, 63 = -1)" : "")]);
+  const sh = results.shift;
+  if (sh && sh.groups) {
+    const other = sh.groups.filter(g => !g.key.endsWith("CC 35")).map(g => g.key);
+    f.push(["SHIFT + fader/knob", other.length ? "sends " + other.join(", ") + " (check: same CCs as without SHIFT?)" : "nothing else sent"]);
+  }
+  const idle = results.idle;
+  if (idle && !idle.skipped) f.push(["Sent on its own", idle.count ? idle.summary : "nothing (good)"]);
+  if (clockCount) f.push(["MIDI clock", `${clockCount} clock messages` + (bpmEstimate() ? `, about ${bpmEstimate()} BPM` : "")]);
+  const notes = log.filter(m => m.type.startsWith("note")).length;
+  if (notes) f.push(["Notes", `${notes} note messages (not expected in controller mode)`]);
+  els("findings").innerHTML = f.map(([k, v]) => `<dt>${k}</dt><dd>${escapeHtml(String(v))}</dd>`).join("");
+}
+function bpmEstimate() {
+  if (clockTimes.length < 25) return null;
+  const n = clockTimes.length, dt = (clockTimes[n - 1] - clockTimes[n - 25]) / 24;
+  return dt > 0 ? (60000 / (dt * 24)).toFixed(1) : null;
+}
+
+// ---------- MIDI ----------
+function decode(data) {
+  const st = data[0], hi = st & 0xf0, ch = (st & 0x0f) + 1;
+  if (st === 0xf8) return { type: "clock" };
+  if (st === 0xfa) return { type: "start" };
+  if (st === 0xfb) return { type: "continue" };
+  if (st === 0xfc) return { type: "stop" };
+  if (st === 0xfe) return { type: "active sensing" };
+  if (st === 0xf2) return { type: "song position", d1: data[1], d2: data[2] };
+  if (st === 0xf0) return { type: "sysex" };
+  const t = { 0x80: "note off", 0x90: "note on", 0xa0: "poly AT", 0xb0: "CC", 0xc0: "program", 0xd0: "chan AT", 0xe0: "pitch bend" }[hi] || "other";
+  return { type: t, ch, d1: data[1], d2: data[2] };
+}
+function onMessage(port, e) {
+  if (!enabled.get(port.id)) return;
+  const ms = e.timeStamp ? e.timeStamp - t0 : performance.now() - t0;
+  const data = Array.from(e.data), d = decode(data);
+  const m = { ms: +ms.toFixed(1), port: port.name, bytes: data, ...d };
+  log.push(m);
+  if (d.type === "clock") { clockCount++; clockTimes.push(ms); if (clockTimes.length > 200) clockTimes.shift(); }
+  if (d.type === "CC") { flash(d.d1, d.d2); els("chanLabel").textContent = d.ch; }
+  else if (d.type !== "clock") els("other").textContent = `Last non-CC message: ${d.type} ${data.map(b => b.toString(16).padStart(2, "0")).join(" ")}`;
+  if (d.type !== "clock" || !els("hideClock").checked) appendRow(m);
+  els("count").textContent = `${log.length} messages` + (clockCount ? ` (${clockCount} clock)` : "");
+  if (d.type !== "CC" && d.type !== "clock") renderFindings();
+}
+const tbody = els("log");
+function appendRow(m) {
+  const tr = document.createElement("tr");
+  const hex = m.bytes.map(b => b.toString(16).padStart(2, "0")).join(" ");
+  tr.innerHTML = `<td class="num">${m.ms.toFixed(1)}</td><td>${escapeHtml(m.port || "")}</td><td>${hex}</td><td>${m.ch || ""}</td>` +
+                 `<td>${m.type}${m.type === "CC" ? " " + m.d1 : ""}</td><td>${m.type === "CC" ? controlName(m.d1) : ""}</td>` +
+                 `<td class="num">${m.type === "CC" ? m.d2 : m.d1 ?? ""}</td>`;
+  tbody.appendChild(tr);
+  if (tbody.children.length > 2000) tbody.removeChild(tbody.firstChild);
+  const box = els("logbox"); box.scrollTop = box.scrollHeight;
+}
+function renderPorts() {
+  const box = els("ports"); box.innerHTML = "";
+  if (!midi) return;
+  const ins = [...midi.inputs.values()];
+  if (!ins.length) { box.textContent = "No MIDI inputs. Plug in the TX-6 (USB-C, data cable) and it appears here."; return; }
+  for (const p of ins) {
+    if (!enabled.has(p.id)) enabled.set(p.id, true);
+    const l = document.createElement("label");
+    l.innerHTML = `<input type="checkbox" ${enabled.get(p.id) ? "checked" : ""}> ${escapeHtml(p.name || "input")}` +
+                  `${p.manufacturer ? " (" + escapeHtml(p.manufacturer) + ")" : ""}`;
+    l.querySelector("input").onchange = ev => enabled.set(p.id, ev.target.checked);
+    box.appendChild(l);
+    p.onmidimessage = e => onMessage(p, e);
+  }
+}
+els("connect").onclick = async () => {
+  const st = els("status");
+  if (!navigator.requestMIDIAccess) {
+    st.className = "status bad"; st.textContent = "This browser has no Web MIDI. Use Chrome or Edge on Windows."; return;
+  }
+  try {
+    midi = await navigator.requestMIDIAccess({ sysex: false });
+    st.className = "status ok"; st.textContent = "Connected. Move a TX-6 control.";
+    midi.onstatechange = renderPorts; renderPorts(); renderSteps();
+    els("connect").disabled = true;
+  } catch (err) {
+    st.className = "status bad"; st.textContent = "MIDI access refused: " + err.message + ". Allow MIDI for this page and try again.";
+  }
+};
+
+// ---------- export ----------
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function stamp() { return new Date().toISOString().replace(/[:]/g, "-").slice(0, 19); }
+els("csv").onclick = () => {
+  const q = s => /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const lines = ["time_ms,status,data1,data2,channel,type,tx6_control,port"];
+  for (const m of log) lines.push([m.ms, m.bytes[0], m.bytes[1] ?? "", m.bytes[2] ?? "", m.ch || "", m.type,
+                                   m.type === "CC" ? controlName(m.d1) : "", q(m.port || "")].join(","));
+  download(`tx6-recording-${stamp()}.csv`, lines.join("\n") + "\n", "text/csv");
+};
+els("json").onclick = () => {
+  const findings = [...els("findings").querySelectorAll("dt")].map(dt => [dt.textContent, dt.nextElementSibling.textContent]);
+  const report = {
+    tool: "modded-samples tx6-midi-monitor 1", created: new Date().toISOString(), userAgent: navigator.userAgent,
+    tx6_firmware: els("fw").value, connection: els("conn").value,
+    ports: midi ? [...midi.inputs.values()].map(p => ({ name: p.name, manufacturer: p.manufacturer, enabled: !!enabled.get(p.id) })) : [],
+    findings: Object.fromEntries(findings),
+    steps: STEPS.map(s => ({ id: s.id, instruction: s.text, ...(results[s.id] || { notRun: true }) })),
+    clock_count: clockCount,
+    messages: log.filter(m => m.type !== "clock").map(m => ({ ms: m.ms, bytes: m.bytes, type: m.type, ch: m.ch })),
+  };
+  download(`tx6-report-${stamp()}.json`, JSON.stringify(report, null, 1), "application/json");
+};
+els("clear").onclick = () => {
+  log = []; results = {}; stepIdx = -1; clockCount = 0; clockTimes = []; tbody.innerHTML = "";
+  els("count").textContent = "0 messages"; renderSteps(); renderFindings();
+};
+renderSteps();
+</script>
+</body>
+</html>

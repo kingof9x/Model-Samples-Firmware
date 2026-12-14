@@ -1,0 +1,11 @@
+# Hold C major, UP, 1 octave, 1/16. Then add a B, release C.
+bpm 120
+rate 1/16
+mode up
+oct 1
+0 on 60
+0.2 on 64 67
+8 on 71
+12 off 60
+16 off 64 67 71
+end 18

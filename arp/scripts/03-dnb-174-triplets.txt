@@ -1,0 +1,10 @@
+# 174 BPM, 1/24 (triplet 32nds), DOWN over 3 octaves: a fast roll for DnB.
+bpm 174
+rate 1/24
+mode down
+oct 3
+0 on 48 55 58
+8 off 48 55 58
+16 on 46 53 58
+24 off 46 53 58
+end 28

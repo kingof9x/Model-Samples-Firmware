@@ -1,0 +1,13 @@
+# Same chord through every mode, changed from the menu while the notes stay held.
+bpm 124
+rate 1/16
+mode up
+oct 2
+0 on 60 63 67
+16 mode down
+32 mode updn
+48 mode rand
+64 mode play
+80 mode off
+88 off 60 63 67
+end 90

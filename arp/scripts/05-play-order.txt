@@ -1,0 +1,10 @@
+# PLAY: keys pressed G, C, E (in that order) play in that order, not sorted.
+bpm 100
+rate 1/8
+mode play
+oct 1
+0 on 67
+0.1 on 60
+0.2 on 64
+16 off 67 60 64
+end 18
