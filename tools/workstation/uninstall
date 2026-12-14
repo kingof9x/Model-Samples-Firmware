@@ -100,13 +100,13 @@ for line in "${ITEMS[@]}"; do
     IFS=$'\t' read -r kind name detail <<<"$line"
     case $kind in
         container)
-            [ -n "$DOCKER" ] && $DOCKER rm -f "$name" >/dev/null 2>&1 || true
+            if [ -n "$DOCKER" ]; then $DOCKER rm -f "$name" >/dev/null 2>&1 || true; fi
             done_ "container $name" ;;
         volume)
-            [ -n "$DOCKER" ] && $DOCKER volume rm "$name" >/dev/null 2>&1 || true
+            if [ -n "$DOCKER" ]; then $DOCKER volume rm "$name" >/dev/null 2>&1 || true; fi
             done_ "volume $name" ;;
         image)
-            [ -n "$DOCKER" ] && $DOCKER image rm -f "$name" >/dev/null 2>&1 || true
+            if [ -n "$DOCKER" ]; then $DOCKER image rm -f "$name" >/dev/null 2>&1 || true; fi
             done_ "image $name"
             if [ -n "$DOCKER" ] && ask "Also clear Docker's build cache? It frees the gcc build layers (several GB) but is shared with any other Docker builds on this machine." n; then
                 $DOCKER builder prune -af >/dev/null 2>&1 || true; done_ "Docker build cache"
