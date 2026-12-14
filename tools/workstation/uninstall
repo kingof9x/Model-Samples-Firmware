@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# One-command removal of everything tools/workstation/setup put on this machine.
+#
+#   tools/workstation/uninstall             shows the list, asks, then removes
+#   tools/workstation/uninstall --dry-run   shows what it would remove and changes nothing
+#   tools/workstation/uninstall --check     only the unpushed-work check (exit 1 if work would be lost)
+#   tools/workstation/uninstall --yes       no questions: removes this project's own things, and
+#                                           keeps every shared app and your firmware folder
+#
+# It refuses to run while the repo has work that isn't on GitHub: uncommitted or untracked files,
+# stashes, or commits no remote branch has. Push first (or ask Claude to), then run it again.
+#
+# Removed without a question once you confirm the list (made only for this project):
+#   the dev container, its home volume, the dev image, the repo clone, the setup log.
+# Asked one by one, default "no" (you may use them for other things):
+#   the firmware folder, Docker build cache, apt packages setup installed (Docker, git),
+#   docker group membership.
+# A WSL distro made for this project is removed from Windows: tools/workstation/uninstall.ps1.
+
+set -euo pipefail
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+. "$HERE/lib.sh"
+
+DRY=0 CHECK_ONLY=0
+while [ $# -gt 0 ]; do
+    case $1 in
+        --yes|-y) ASSUME_YES=1 ;;
+        --dry-run|-n) DRY=1 ;;
+        --check) CHECK_ONLY=1 ;;
+        -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+        *) die "unknown option $1 (see --help)" ;;
+    esac
+    shift
+done
+
+[ -f "$MS_INSTALLED" ] || [ $CHECK_ONLY = 1 ] || die "nothing to remove: $MS_INSTALLED does not exist (setup never ran here, or uninstall already did)"
+
+# Every repo clone setup recorded, plus the clone this script runs from.
+REPOS=()
+if [ -f "$MS_INSTALLED" ]; then
+    while IFS=$'\t' read -r kind name _; do [ "$kind" = repo ] && REPOS+=("$name"); done < "$MS_INSTALLED"
+fi
+SELF_REPO=$(cd "$HERE/../.." && pwd)
+[[ " ${REPOS[*]-} " == *" $SELF_REPO "* ]] || REPOS+=("$SELF_REPO")
+
+# --- the unpushed-work check --------------------------------------------------------------------
+unpushed() {  # prints what would be lost; returns 0 when something would be
+    local r=$1 out="" s
+    [ -d "$r/.git" ] || return 1
+    git -C "$r" fetch --all --quiet 2>/dev/null || echo "  (couldn't reach GitHub to refresh; using what this clone last saw)" >&2
+    s=$(git -C "$r" status --porcelain --untracked-files=all)
+    [ -n "$s" ] && out+=$'  Uncommitted or untracked files:\n'"$(sed 's/^/    /' <<<"$s" | head -n 20)"$'\n'
+    s=$(git -C "$r" stash list)
+    [ -n "$s" ] && out+=$'  Stashes:\n'"$(sed 's/^/    /' <<<"$s")"$'\n'
+    s=$(git -C "$r" log --branches --not --remotes --oneline --decorate)
+    [ -n "$s" ] && out+=$'  Commits on no remote branch:\n'"$(sed 's/^/    /' <<<"$s" | head -n 20)"$'\n'
+    [ -n "$out" ] && { printf '%s' "$out"; return 0; }
+    return 1
+}
+
+say "Checking for work that isn't on GitHub"
+BLOCKED=0
+for r in "${REPOS[@]}"; do
+    [ -d "$r/.git" ] || continue
+    if msg=$(unpushed "$r"); then
+        echo "  $r has work that would be lost:"; echo "$msg"; BLOCKED=1
+    else
+        echo "  $r: everything is pushed"
+    fi
+done
+if [ $BLOCKED = 1 ]; then
+    echo
+    echo "Refusing to uninstall. Push (or delete on purpose) the work above, then run this again."
+    exit 1
+fi
+[ $CHECK_ONLY = 1 ] && exit 0
+
+# --- what will go -------------------------------------------------------------------------------
+DOCKER=$(docker_cmd)
+if [ -n "$DOCKER" ] && [ "$DOCKER" = docker ] && ! docker info >/dev/null 2>&1; then DOCKER="sudo docker"; fi
+
+mapfile -t ITEMS < <(tac "$MS_INSTALLED")
+say "Setup recorded these on $(uname -n) (newest first):"
+for line in "${ITEMS[@]}"; do IFS=$'\t' read -r kind name detail <<<"$line"; printf '  %-10s %s  (%s)\n' "$kind" "$name" "$detail"; done
+echo "  state      $MS_STATE  (setup log)"
+if [ $DRY = 1 ]; then echo; echo "Dry run: nothing removed."; exit 0; fi
+echo
+if [ "$ASSUME_YES" != 1 ]; then
+    ask "Remove the container, volume, image, repo clone and log listed above? Shared apps and your firmware folder get their own question." n \
+        || { echo "Nothing removed."; exit 1; }
+fi
+
+REPORT=()
+done_() { REPORT+=("removed  $1"); echo "  removed: $1"; }
+kept()  { REPORT+=("kept     $1"); echo "  kept: $1"; }
+cd "$HOME"
+
+for line in "${ITEMS[@]}"; do
+    IFS=$'\t' read -r kind name detail <<<"$line"
+    case $kind in
+        container)
+            [ -n "$DOCKER" ] && $DOCKER rm -f "$name" >/dev/null 2>&1 || true
+            done_ "container $name" ;;
+        volume)
+            [ -n "$DOCKER" ] && $DOCKER volume rm "$name" >/dev/null 2>&1 || true
+            done_ "volume $name" ;;
+        image)
+            [ -n "$DOCKER" ] && $DOCKER image rm -f "$name" >/dev/null 2>&1 || true
+            done_ "image $name"
+            if [ -n "$DOCKER" ] && ask "Also clear Docker's build cache? It frees the gcc build layers (several GB) but is shared with any other Docker builds on this machine." n; then
+                $DOCKER builder prune -af >/dev/null 2>&1 || true; done_ "Docker build cache"
+            else kept "Docker build cache"; fi ;;
+        repo)
+            if [ -d "$name/.git" ] && unpushed "$name" >/dev/null; then kept "repo $name (it gained unpushed work)"; continue; fi
+            rm -rf -- "$name"; done_ "repo clone $name" ;;
+        firmware)
+            if ask "Delete the firmware folder $name? It holds your stock .syx; say no to keep it." n; then
+                rm -rf -- "$name"; done_ "firmware folder $name"
+            else kept "firmware folder $name"; fi ;;
+        apt)
+            if ask "Setup installed the apt package '$name'. Other things may use it. Remove it?" n; then
+                sudo apt-get remove -y -qq "$name" >/dev/null; done_ "apt package $name"
+            else kept "apt package $name"; fi ;;
+        group)
+            if ask "Setup added $detail to the '$name' group. Remove that membership?" n; then
+                sudo gpasswd -d "$detail" "$name" >/dev/null; done_ "$detail from group $name"
+            else kept "$detail in group $name"; fi ;;
+        *) kept "$kind $name (unknown kind, left alone)" ;;
+    esac
+done
+
+rm -rf -- "$MS_STATE"
+done_ "setup log and state $MS_STATE"
+
+say "Uninstall report"
+printf '  %s\n' "${REPORT[@]}"
+if grep -qi microsoft /proc/version 2>/dev/null; then
+    echo
+    echo "This is WSL. If setup.ps1 made a 'modded-samples' distro for this, remove it from Windows:"
+    echo "  powershell -ExecutionPolicy Bypass -File tools\\workstation\\uninstall.ps1"
+fi
