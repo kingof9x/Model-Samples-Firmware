@@ -16,6 +16,8 @@ jobs:
       - name: Check the renders (pitch, level, no clipping)
         run: python3 -I tools/acid-render/check_renders.py build/renders
       - name: Upload the WAV files
+        # The account's artifact storage can run out; the renders are checked above either way.
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: acid-renders
