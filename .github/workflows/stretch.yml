@@ -1,0 +1,40 @@
+name: Stretch harness
+
+on:
+  pull_request:
+    paths: ["stretch/**", ".github/workflows/stretch.yml"]
+  push:
+    branches: [main]
+    paths: ["stretch/**"]
+  workflow_dispatch:
+
+jobs:
+  stretch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the ColdFire cross-compiler and emulator
+        run: sudo apt-get update -q && sudo apt-get install -y -q gcc-m68k-linux-gnu qemu-user
+      - name: Install numpy
+        run: python3 -m pip install --quiet numpy
+      - name: Build with warnings as errors (PC and ColdFire)
+        working-directory: stretch
+        run: |
+          make CFLAGS="-std=c99 -D_POSIX_C_SOURCE=199309L -O2 -Wall -Wextra -Werror"
+          m68k-linux-gnu-gcc -mcpu=54415 -O2 -std=c99 -ffreestanding -Wall -Wextra -Werror -c src/stretch.c -o /dev/null
+          m68k-linux-gnu-gcc -mcpu=54415 -O2 -std=c99 -ffreestanding -Wall -Wextra -Werror -c src/fname_tempo.c -o /dev/null
+      - name: Filename parser tests
+        working-directory: stretch
+        run: make test
+      - name: Render the synthetic loops, count ColdFire instructions, write the report
+        working-directory: stretch
+        run: |
+          ./run_all.sh
+          cat results/report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the report
+        # The account's artifact storage can run out; the steps above are the real check.
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: stretch-report
+          path: stretch/results/
