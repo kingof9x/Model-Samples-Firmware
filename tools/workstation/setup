@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# One-command setup of the modded-samples dev environment on a Linux machine or inside WSL2.
+#
+#   tools/workstation/setup              asks before installing anything outside the container
+#   tools/workstation/setup --yes        takes every default (installs Docker if it is missing)
+#
+# What it does, each step written to ~/.modded-samples/SETUP-LOG.md:
+#   1. checks git and Docker (or Podman); offers to install what is missing (apt, Debian/Ubuntu)
+#   2. uses this clone of the repo (run it from your clone)
+#   3. makes the firmware folder (~/modded-samples-firmware) for your stock .syx, outside the repo
+#   4. builds the dev image from .devcontainer/Dockerfile and creates the container
+#   5. runs the self-test inside the container
+# Then: tools/workstation/shell opens a shell in the container. tools/workstation/uninstall
+# removes everything listed in ~/.modded-samples/installed.tsv.
+#
+# It never flashes a device and never downloads Elektron firmware.
+#
+# Options:
+#   --yes                 take defaults without asking
+#   --firmware DIR        firmware folder (default ~/modded-samples-firmware)
+#   --no-selftest         skip step 5
+# Environment (for unusual networks; normally leave unset):
+#   MODDED_SAMPLES_BASE_IMAGE   a mirror of ubuntu:24.04 if Docker Hub rate-limits you
+#   MODDED_SAMPLES_BUILD_FLAGS  extra flags for docker build (proxy build-args, --network host, --secret)
+
+set -Eeuo pipefail
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+. "$HERE/lib.sh"
+
+SELFTEST=1
+while [ $# -gt 0 ]; do
+    case $1 in
+        --yes|-y) ASSUME_YES=1 ;;
+        --firmware) MS_FIRMWARE=$2; shift ;;
+        --no-selftest) SELFTEST=0 ;;
+        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
+        *) die "unknown option $1 (see --help)" ;;
+    esac
+    shift
+done
+
+REPO=$(cd "$HERE/../.." && pwd)
+[ -f "$REPO/.devcontainer/Dockerfile" ] || die "run this from a clone of the repo ($REPO has no .devcontainer/Dockerfile)"
+
+log_init
+trap 'log "setup FAILED" "at line $LINENO" "" "see the output above"' ERR
+log "setup started" "tools/workstation/setup" "$REPO" "$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo '?')"
+
+# --- 1. host tools ------------------------------------------------------------------------------
+apt_install() {  # apt_install PACKAGE WHY
+    command -v apt-get >/dev/null || die "$1 is missing and this isn't Debian/Ubuntu: install $1 yourself, then run setup again"
+    ask "$1 is not installed. Install it with apt (needs sudo)? $2" y || die "$1 is needed"
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$1"
+    record apt "$1" "installed by setup"
+    log "installed (apt)" "$1" "system" "$(dpkg-query -W -f='${Version}' "$1" 2>/dev/null)"
+}
+
+say "1/5 Host tools"
+command -v git >/dev/null || apt_install git "Needed to clone and push."
+log "found" "git" "$(command -v git)" "$(git --version)"
+
+DOCKER=$(docker_cmd)
+if [ -z "$DOCKER" ]; then
+    if grep -qi microsoft /proc/version 2>/dev/null; then
+        echo "  Inside WSL. Docker Engine will be installed inside this WSL distro only (not Docker Desktop)."
+    fi
+    apt_install docker.io "Runs the dev container."
+    DOCKER=docker
+fi
+if [ "$DOCKER" = docker ] && ! docker info >/dev/null 2>&1; then
+    if ! sudo -n true 2>/dev/null && ! id -nG | grep -qw docker; then
+        echo "  Docker needs sudo or the docker group."
+    fi
+    if command -v systemctl >/dev/null && systemctl list-unit-files docker.service >/dev/null 2>&1; then
+        sudo systemctl start docker || true
+    elif command -v service >/dev/null; then
+        sudo service docker start || true
+    fi
+    if ! docker info >/dev/null 2>&1; then
+        if ! id -nG | grep -qw docker && getent group docker >/dev/null; then
+            if ask "Add $USER to the docker group so docker runs without sudo?" y; then
+                sudo usermod -aG docker "$USER"
+                record group docker "$USER"
+                log "added to group" "$USER" "docker" "takes effect in a new login shell"
+            fi
+        fi
+        DOCKER="sudo docker"
+        $DOCKER info >/dev/null 2>&1 || die "Docker is installed but not running. Start it, then run setup again."
+    fi
+fi
+log "found" "container engine" "$(command -v "${DOCKER##* }")" "$($DOCKER --version)"
+
+# --- 2. repo ------------------------------------------------------------------------------------
+say "2/5 Repo"
+record repo "$REPO" "clone used by the dev container"
+log "using repo clone" "Model-Samples-mods" "$REPO" "branch $(git -C "$REPO" branch --show-current)"
+
+# --- 3. firmware folder -------------------------------------------------------------------------
+say "3/5 Firmware folder"
+case "$MS_FIRMWARE" in "$REPO"|"$REPO"/*) die "the firmware folder must be outside the repo" ;; esac
+if [ ! -d "$MS_FIRMWARE" ]; then
+    mkdir -p "$MS_FIRMWARE"
+    record firmware "$MS_FIRMWARE" "created by setup"
+    log "created folder" "firmware folder" "$MS_FIRMWARE" "mounted read-only at /firmware"
+else
+    log "using folder" "firmware folder" "$MS_FIRMWARE" "already existed; uninstall will ask before touching it"
+fi
+cat > "$MS_FIRMWARE/README.txt" <<'EOF'
+Put the official Model:Samples OS 1.13 file here (model-samples_OS1.13.syx, from elektron.se).
+The dev container sees this folder read-only at /firmware. Never copy it into the repo.
+EOF
+
+# --- 4. image and container ---------------------------------------------------------------------
+say "4/5 Dev image (the first build compiles gcc: 15-40 minutes)"
+# The container user gets your uid so files in the mounted repo stay yours (root keeps 1000).
+UID_FOR_IMAGE=$(id -u); [ "$UID_FOR_IMAGE" = 0 ] && UID_FOR_IMAGE=1000
+BUILD_ARGS=(--build-arg "USER_UID=$UID_FOR_IMAGE")
+[ -n "${MODDED_SAMPLES_BASE_IMAGE:-}" ] && BUILD_ARGS+=(--build-arg "BASE_IMAGE=$MODDED_SAMPLES_BASE_IMAGE")
+# shellcheck disable=SC2206
+[ -n "${MODDED_SAMPLES_BUILD_FLAGS:-}" ] && BUILD_ARGS+=(${MODDED_SAMPLES_BUILD_FLAGS})
+DOCKER_BUILDKIT=1 $DOCKER build "${BUILD_ARGS[@]}" -t "$MS_IMAGE" -f "$REPO/.devcontainer/Dockerfile" "$REPO/.devcontainer"
+record image "$MS_IMAGE" "built by setup"
+log "built image" "$MS_IMAGE" "$DOCKER" "$($DOCKER image inspect -f '{{.Id}}' "$MS_IMAGE" | cut -c1-19)"
+
+if $DOCKER container inspect "$MS_CONTAINER" >/dev/null 2>&1; then
+    $DOCKER rm -f "$MS_CONTAINER" >/dev/null
+    log "replaced container" "$MS_CONTAINER" "$DOCKER" "rebuilt from the new image"
+fi
+if ! $DOCKER volume inspect "$MS_HOME_VOLUME" >/dev/null 2>&1; then
+    $DOCKER volume create "$MS_HOME_VOLUME" >/dev/null
+    record volume "$MS_HOME_VOLUME" "container home (gh login, shell history)"
+    log "created volume" "$MS_HOME_VOLUME" "$DOCKER" "keeps gh login and history across rebuilds"
+fi
+$DOCKER create --name "$MS_CONTAINER" --init -it \
+    -v "$REPO:/workspaces/model-samples-mods" \
+    -v "$MS_FIRMWARE:/firmware:ro" \
+    -v "$MS_HOME_VOLUME:/home/dev" \
+    "$MS_IMAGE" sleep infinity >/dev/null
+record container "$MS_CONTAINER" "dev container"
+log "created container" "$MS_CONTAINER" "$DOCKER" "repo at /workspaces/model-samples-mods, firmware read-only at /firmware"
+
+# --- 5. self-test -------------------------------------------------------------------------------
+if [ $SELFTEST = 1 ]; then
+    say "5/5 Self-test inside the container"
+    $DOCKER start "$MS_CONTAINER" >/dev/null
+    if $DOCKER exec "$MS_CONTAINER" modded-samples-selftest | tee "$MS_STATE/selftest.log"; then
+        log "self-test" "passed" "$MS_STATE/selftest.log" "$(grep -c '^PASS  ' "$MS_STATE/selftest.log") checks passed"
+    else
+        log "self-test" "FAILED" "$MS_STATE/selftest.log" "see the log"
+        echo "Self-test failed: see $MS_STATE/selftest.log"
+    fi
+fi
+
+log "setup finished" "" "" ""
+say "Done. Open a shell in the container:  $REPO/tools/workstation/shell"
+echo "Log: $MS_LOG"
+echo "To remove everything later:  $REPO/tools/workstation/uninstall"

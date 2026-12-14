@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Open a shell in the dev container, or run one command there.
+#
+#   tools/workstation/shell                          interactive shell
+#   tools/workstation/shell modded-samples-selftest  run a command and return its exit code
+set -euo pipefail
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source-path=SCRIPTDIR source=lib.sh
+. "$HERE/lib.sh"
+
+DOCKER=$(docker_cmd)
+[ -n "$DOCKER" ] || die "no docker or podman: run tools/workstation/setup first"
+docker info >/dev/null 2>&1 || [ "$DOCKER" = podman ] || DOCKER="sudo docker"
+$DOCKER container inspect "$MS_CONTAINER" >/dev/null 2>&1 || die "no container $MS_CONTAINER: run tools/workstation/setup first"
+$DOCKER start "$MS_CONTAINER" >/dev/null
+
+TTY=()
+[ -t 0 ] && [ -t 1 ] && TTY=(-it)
+if [ $# -eq 0 ]; then
+    exec $DOCKER exec "${TTY[@]}" -w /workspaces/model-samples-mods "$MS_CONTAINER" bash -l
+fi
+exec $DOCKER exec "${TTY[@]}" -w /workspaces/model-samples-mods "$MS_CONTAINER" bash -lc "$*"

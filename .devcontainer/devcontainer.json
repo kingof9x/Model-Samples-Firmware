@@ -1,0 +1,23 @@
+{
+  // For VS Code's Dev Containers extension, or `devcontainer up`. tools/workstation/setup does the
+  // same without VS Code. The firmware folder must exist on the host first (setup makes it).
+  "name": "modded-samples",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".",
+    "args": { "USER_UID": "1000" }
+  },
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/model-samples-mods,type=bind",
+  "workspaceFolder": "/workspaces/model-samples-mods",
+  "mounts": [
+    "source=${localEnv:HOME}${localEnv:USERPROFILE}/modded-samples-firmware,target=/firmware,type=bind,readonly",
+    "source=modded-samples-home,target=/home/dev,type=volume"
+  ],
+  "remoteUser": "dev",
+  "postCreateCommand": "modded-samples-selftest --quick",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-vscode.cpptools", "ms-python.python"]
+    }
+  }
+}

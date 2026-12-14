@@ -1,0 +1,46 @@
+# Builds the dev container and runs its self-test (m68k hello world in unicorn, elekloader's
+# firmware-free suites, drumkilla's patcher, Modded Cycles' checks), and lints the workstation
+# scripts. Runs only when the container or the scripts change. Uploads nothing.
+name: dev container
+
+on:
+  pull_request:
+    paths: [".devcontainer/**", "tools/workstation/**", ".github/workflows/devcontainer.yml"]
+  push:
+    branches: [main]
+    paths: [".devcontainer/**", "tools/workstation/**", ".github/workflows/devcontainer.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devcontainer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -x -e SC2001 tools/workstation/setup tools/workstation/uninstall tools/workstation/shell tools/workstation/lib.sh .devcontainer/selftest.sh
+      - name: PowerShell scripts parse
+        shell: pwsh
+        run: |
+          foreach ($f in 'tools/workstation/setup.ps1', 'tools/workstation/uninstall.ps1') {
+            $errs = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errs) | Out-Null
+            if ($errs) { $errs | ForEach-Object { Write-Error "${f}: $_" }; exit 1 }
+            "$f parses"
+          }
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image (compiles m68k-elf gcc)
+        run: DOCKER_BUILDKIT=1 docker build -t modded-samples-dev -f .devcontainer/Dockerfile .devcontainer
+      - name: Self-test
+        run: docker run --rm modded-samples-dev modded-samples-selftest
