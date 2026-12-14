@@ -1,0 +1,8 @@
+# A 174 BPM break chopped in a 170 BPM project (no stretch: slices gate).
+break breaks/brk01-amenish_174bpm_2bar.wav
+bpm 170
+pattern_len 64
+bars 8
+amount 50
+style jungle
+seed 21

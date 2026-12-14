@@ -1,0 +1,8 @@
+# A 170 BPM break chopped in a 175 BPM project.
+break breaks/brk01-amenish_170bpm_2bar.wav
+bpm 175
+pattern_len 64
+bars 8
+amount 50
+style jungle
+seed 22

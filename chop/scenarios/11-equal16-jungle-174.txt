@@ -1,0 +1,9 @@
+# Equal slicing, 16 slices (8th notes) on a 2-bar loop.
+break breaks/brk04-halftime_174bpm_2bar.wav
+pattern_len 64
+bars 8
+slices 16
+detect equal
+amount 50
+style jungle
+seed 2

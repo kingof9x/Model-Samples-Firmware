@@ -1,0 +1,7 @@
+# Half-time phrases on the think-style break.
+break breaks/brk02-thinkish_170bpm_2bar.wav
+pattern_len 64
+bars 8
+amount 70
+style halftime
+seed 11

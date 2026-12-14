@@ -1,0 +1,8 @@
+# Classic jungle chop of the amen-style break, fill on bar 4.
+break breaks/brk01-amenish_174bpm_2bar.wav
+pattern_len 64
+bars 8
+amount 60
+style jungle
+seed 7
+fill 4

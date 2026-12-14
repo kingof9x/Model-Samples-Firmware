@@ -1,0 +1,26 @@
+# Amount and style p-locked per step: calm bars 1-3, everything on bar 4.
+break breaks/brk04-halftime_174bpm_2bar.wav
+pattern_len 64
+bars 8
+amount 15
+style roller
+seed 9
+lock 49 amount 100
+lock 50 amount 100
+lock 51 amount 100
+lock 52 amount 100
+lock 53 amount 100
+lock 54 amount 100
+lock 55 amount 100
+lock 56 amount 100
+lock 57 amount 100
+lock 57 style glitch
+lock 58 amount 100
+lock 59 amount 100
+lock 59 style random
+lock 60 amount 100
+lock 61 amount 100
+lock 62 amount 100
+lock 63 amount 100
+lock 64 amount 100
+lock 64 style random
