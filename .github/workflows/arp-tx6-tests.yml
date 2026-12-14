@@ -1,0 +1,19 @@
+name: Arp and TX-6 map tests
+
+on:
+  pull_request:
+    paths: ["arp/**", "tx6map/**", ".github/workflows/arp-tx6-tests.yml"]
+  push:
+    branches: [main]
+    paths: ["arp/**", "tx6map/**", ".github/workflows/arp-tx6-tests.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Arp tests and renders
+        run: make -C arp
+      - name: TX-6 map tests and sample replay
+        run: make -C tx6map
