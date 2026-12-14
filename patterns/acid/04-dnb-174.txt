@@ -1,0 +1,25 @@
+# Half-time feel bassline at 174 BPM, longer notes and slides, light drive
+bpm 174
+cut 25
+res 100
+env 90
+decay 90
+drive 40
+wave saw
+steps
+F1 3
+.
+.
+F1
+G#1 2 S
+.
+F1
+.
+C2 2 S
+.
+.
+D#2 S
+F1 3
+.
+.
+.

@@ -1,0 +1,25 @@
+# Same line, square wave, a plain 16-step line with two slides
+bpm 130
+cut 40
+res 90
+env 80
+decay 50
+drive 0
+wave square
+steps
+C2
+C2
+C3 S
+.
+D#2
+C2
+.
+C2 2
+.
+G2
+G2 1 S
+A#1
+C2
+.
+C3 S
+F2
