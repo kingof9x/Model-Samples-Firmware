@@ -1,0 +1,21 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Knob map has no conflicts and its page is up to date
+        run: python3 -I tools/knobmap/check.py
+      - name: Shell scripts parse
+        run: for f in tools/workstation/*.sh; do bash -n "$f"; done
+      - name: Dev container image builds and the toolchain works
+        run: |
+          docker build -t modded-samples-dev -f tools/workstation/Dockerfile .
+          docker run --rm modded-samples-dev bash -c 'm68k-linux-gnu-gcc -mcpu=54418 --version | head -1 && python -c "import unicorn, numpy; print(\"unicorn\", unicorn.__version__)"'
