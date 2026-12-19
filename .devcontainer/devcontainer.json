@@ -1,0 +1,9 @@
+{
+  "name": "modded-samples",
+  "build": { "dockerfile": "../tools/workstation/Dockerfile", "context": ".." },
+  "workspaceFolder": "/work",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/work,type=bind",
+  "mounts": [
+    "source=${localEnv:HOME}${localEnv:USERPROFILE}/modded-samples-firmware,target=/firmware,type=bind,readonly"
+  ]
+}

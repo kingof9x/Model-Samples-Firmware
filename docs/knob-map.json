@@ -1,0 +1,23 @@
+{
+  "rules": [
+    "A knob does what its printed label says unless a mod cannot work otherwise.",
+    "New settings go in Track Setup menus first, then in an unused FUNC + knob layer.",
+    "Engines that do not play samples remap only SAMPLE START and SAMPLE LENGTH.",
+    "Performance features use key combinations, not knobs.",
+    "Every claim is listed here; tools/knobmap/check.py refuses two mods claiming the same control in overlapping contexts."
+  ],
+  "contexts": {
+    "all": "every track",
+    "engine:SMPL": "tracks playing samples (stock engine)",
+    "engine:ACID": "tracks set to the ACID engine"
+  },
+  "claims": [
+    {"mod": "drumkilla/attack", "control": "FUNC+DECAY", "context": "all", "does": "amp attack", "status": "existing"},
+    {"mod": "drumkilla/latching-mute", "control": "TRACK+FUNC", "context": "all", "does": "latch mute mode", "status": "existing"},
+    {"mod": "drumkilla/trig-preview", "control": "TRIG(hold)+PAGE", "context": "all", "does": "preview the held step (sequencer stopped)", "status": "existing"},
+    {"mod": "drumkilla/smpl-edit", "control": "LEVEL/DATA(turn, popup open)", "context": "engine:SMPL", "does": "zoom the sample-edit popup", "status": "existing"},
+    {"mod": "acid", "control": "SAMPLE START", "context": "engine:ACID", "does": "env mod", "status": "planned"},
+    {"mod": "acid", "control": "SAMPLE LENGTH", "context": "engine:ACID", "does": "waveform: saw or square", "status": "planned"},
+    {"mod": "live-chop", "control": "RETRIG+TRIG 1-16", "context": "engine:SMPL", "does": "hold to chop live: keys 1-8 pick the move, 9-16 the rate", "status": "proposed"}
+  ]
+}
