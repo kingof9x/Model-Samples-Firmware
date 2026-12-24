@@ -22,7 +22,15 @@ coldfire: $(SRC)
 test: build/test_fname
 	./build/test_fname
 
+# Random settings (short samples, wide searches, low pitch) under the sanitizers.
+build/fuzz_stretch: tests/fuzz_stretch.c src/stretch.c src/stretch.h
+	@mkdir -p build
+	$(CC) -std=c99 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -o $@ tests/fuzz_stretch.c src/stretch.c
+
+fuzz: build/fuzz_stretch
+	./build/fuzz_stretch
+
 clean:
 	rm -rf build out
 
-.PHONY: all test clean coldfire
+.PHONY: all test fuzz clean coldfire

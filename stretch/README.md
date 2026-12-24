@@ -19,6 +19,7 @@ its cost is measured by counting every ColdFire instruction in an emulator.
 | `src/fname_tempo.c/.h` | Reads BPM and bars from a file name, with fallbacks. No libc, no floats. |
 | `src/stretch.c/.h` | The stretch voice: STD / AKAI / CLEAN, tempo-locked to the sequencer. |
 | `tests/test_fname.c` | 25 parser cases (`make test`). |
+| `tests/fuzz_stretch.c` | 500 random voices (short samples, wide searches, low pitch) under AddressSanitizer and UBSan (`make fuzz`). |
 | `tools/stretch_render.c` | Harness: plays a loop like the M:S would (a trig every Len, 32-frame blocks, optional tempo ramp) and writes a WAV plus a JSON line. |
 | `tools/analyze.py` | Measures lock, seam, onsets, colour and chord artifacts; writes `results/report.md`. numpy only. |
 | `tools/cf_bench.c`, `tools/cf_count.py` | ColdFire build of the engine and an instruction counter running under `qemu-m68k -cpu cfv4e`. |

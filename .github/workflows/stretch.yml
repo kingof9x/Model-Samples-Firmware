@@ -26,6 +26,10 @@ jobs:
       - name: Filename parser tests
         working-directory: stretch
         run: make test
+      - name: Random-settings test under the sanitizers
+        working-directory: stretch
+        timeout-minutes: 5
+        run: make fuzz
       - name: Render the synthetic loops, count ColdFire instructions, write the report
         working-directory: stretch
         run: |
