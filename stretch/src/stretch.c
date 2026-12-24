@@ -431,4 +431,11 @@ void st_render(st_voice_t *v, const st_src_t *s, int16_t *out, uint32_t n,
         if (v->fading && v->w >= W_ONE) v->fading = 0;
     }
     v->seq_q32 = seq0 + (uint64_t)dseq_q32 * n;
+    /* Keep the position inside one Len. With LOOP on and a single trig it would
+     * otherwise grow for as long as the note plays, and the wrap loops in
+     * target() and frames_to_end() would cost more on every hop. */
+    if (v->len16) {
+        const uint64_t period = (uint64_t)v->len16 << 32;
+        while (v->seq_q32 >= period) v->seq_q32 -= period;
+    }
 }
