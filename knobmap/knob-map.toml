@@ -1,0 +1,329 @@
+# modded-samples knob map: every control every mod touches, in one place.
+#
+# Edit this file when a mod adds or changes a control, then run:
+#     python knobmap/check_knobmap.py --write     (regenerates knobmap/KNOB-MAP.md)
+#     python knobmap/check_knobmap.py             (the build check; CI runs this)
+#
+# The rules it enforces (plan doc, "Knob rules for every mod"):
+#   1. Menus first. New settings go on Track Setup / CONFIG pages.
+#   2. FUNC + knob second, one owner per FUNC layer for the whole project, on every engine.
+#   3. Only non-sample engines may remap a knob, and only SAMPLE START and SAMPLE LENGTH.
+#   4. Two mods may not claim the same control in the same situation (engine + view + transport).
+#   5. Changing anything stock must be declared (kind = "refine" or "remap"); kind = "new" on a stock control fails.
+#   6. Source code that hooks a control carries a `@knobmap <mod-id> <control>` comment, and it must match a claim here.
+#
+# Control names:
+#   knob:<NAME>       a track knob, base layer            func:<NAME>   FUNC held + that knob
+#   key:<A>+<B>       a key or key combination (atoms below; "(double)", "(hold)", "(push)" are modifiers)
+#   enc:<NAME>        an encoder turn                     menu:<PATH>   a menu page or item, "/"-separated
+#   midi:<WHAT>       incoming MIDI the mod reacts to
+#
+# Claim fields: control, kind (new | refine | remap), does, engines (default ["*"]),
+#   view / transport (default: any), extends (the mod whose control this refines), verify (true = check on the device).
+
+[situations]
+engines   = ["SMPL", "ACID"]
+view      = ["grid", "keyboard", "menu", "step-rec", "latched-mute", "smpl-popup"]
+transport = ["stopped", "playing"]
+
+# ---------------------------------------------------------------------------------------------------------------
+# Controls. stock_func: what FUNC + knob does on stock OS 1.13. "none" = free (proven), "unknown" = not checked yet.
+# ---------------------------------------------------------------------------------------------------------------
+
+[knobs]
+PITCH         = { label = "PITCH",          stock = "pitch",                       stock_func = "unknown" }
+DECAY         = { label = "DECAY",          stock = "amp decay",                   stock_func = "none" }   # drumkilla attack uses it
+SAMPLE_START  = { label = "SAMPLE START",   stock = "sample start point",          stock_func = "unknown" }
+SAMPLE_LENGTH = { label = "SAMPLE LENGTH",  stock = "sample length",               stock_func = "unknown" }
+CUTOFF        = { label = "CUTOFF",         stock = "filter cutoff",               stock_func = "unknown" }
+RESONANCE     = { label = "RESONANCE",      stock = "filter resonance",            stock_func = "unknown" }
+DELAY_SEND    = { label = "DELAY SEND",     stock = "delay send",                  stock_func = "unknown" }
+REVERB_SEND   = { label = "REVERB SEND",    stock = "reverb send",                 stock_func = "unknown" }
+LFO_SPEED     = { label = "LFO SPEED",      stock = "LFO speed",                   stock_func = "unknown" }
+VOLUME_DIST   = { label = "VOLUME + DIST",  stock = "volume and distortion",       stock_func = "unknown" }
+SWING         = { label = "SWING",          stock = "pattern swing",               stock_func = "unknown" }
+CHANCE        = { label = "CHANCE",         stock = "trig chance",                 stock_func = "unknown" }
+
+# Where a non-sample engine may put its two main controls (rule 3). Same slot, same role, on every engine.
+[remap_slots]
+SAMPLE_START  = "engine main control 1"
+SAMPLE_LENGTH = "engine main control 2"
+
+[keys]
+atoms = ["FUNC", "TRACK", "RETRIG", "PAGE", "REC", "PLAY", "STOP", "TRIG", "PAD", "TEMPO", "LEVEL_DATA", "BACK", "YES"]
+
+# ---------------------------------------------------------------------------------------------------------------
+# Stock OS 1.13 baseline. Any later claim on one of these controls must say kind = "refine" or "remap".
+# Key combos marked verify = true come from the Model:Cycles notes and drumkilla's README; check them in the manual.
+# ---------------------------------------------------------------------------------------------------------------
+
+[[mod]]
+id = "stock"
+name = "Stock Model:Samples OS 1.13"
+source = "elektron"
+status = "stock"
+claims = [
+  { control = "knob:PITCH",         kind = "new", does = "pitch" },
+  { control = "knob:DECAY",         kind = "new", does = "amp decay" },
+  { control = "knob:SAMPLE_START",  kind = "new", does = "sample start point" },
+  { control = "knob:SAMPLE_LENGTH", kind = "new", does = "sample length" },
+  { control = "knob:CUTOFF",        kind = "new", does = "filter cutoff" },
+  { control = "knob:RESONANCE",     kind = "new", does = "filter resonance" },
+  { control = "knob:DELAY_SEND",    kind = "new", does = "delay send" },
+  { control = "knob:REVERB_SEND",   kind = "new", does = "reverb send" },
+  { control = "knob:LFO_SPEED",     kind = "new", does = "LFO speed" },
+  { control = "knob:VOLUME_DIST",   kind = "new", does = "volume and distortion" },
+  { control = "knob:SWING",         kind = "new", does = "swing" },
+  { control = "knob:CHANCE",        kind = "new", does = "trig chance" },
+  { control = "key:TRIG",           kind = "new", does = "place or remove a trig; hold + knob = p-lock", view = ["grid"] },
+  { control = "key:TRIG",           kind = "new", does = "play notes chromatically", view = ["keyboard"], verify = true },
+  { control = "key:FUNC",           kind = "new", does = "hold for the FUNC layer of keys and knobs" },
+  { control = "key:FUNC+TRIG",      kind = "new", does = "trigless (lock) trig", view = ["grid"] },
+  { control = "key:FUNC+TRACK",     kind = "new", does = "open Track Setup" },
+  { control = "key:FUNC+PAD",       kind = "new", does = "mute a track (held FUNC)" },
+  { control = "key:RETRIG+PAD",     kind = "new", does = "retrig the track", verify = true },
+  { control = "key:RETRIG+TRIG",    kind = "new", does = "retrig a chromatic note", view = ["keyboard"], verify = true },
+  { control = "key:FUNC+RETRIG",    kind = "new", does = "open Retrig Setup", verify = true },
+  { control = "key:FUNC+PAGE",      kind = "new", does = "pattern page / length menu" },
+  { control = "key:PAGE",           kind = "new", does = "next pattern page" },
+  { control = "key:REC",            kind = "new", does = "grid recording on/off" },
+  { control = "key:REC+PLAY",       kind = "new", does = "live recording" },
+  { control = "key:PLAY",           kind = "new", does = "play / pause" },
+  { control = "key:STOP",           kind = "new", does = "stop" },
+  { control = "enc:LEVEL_DATA",     kind = "new", does = "track level, or the value in a menu" },
+  { control = "enc:FUNC+LEVEL_DATA",kind = "new", does = "fast value change" },
+  { control = "menu:TEMPO/BPM",     kind = "new", does = "tempo 30 to 300 BPM" },
+  { control = "menu:CONFIG/DEVICE/USB MODE", kind = "new", does = "A+M or MID" },
+]
+
+# ---------------------------------------------------------------------------------------------------------------
+# drumkilla/elektron-model-tweaks (existing, Phase 0). Controls as documented in its README @ 98071694.
+# ---------------------------------------------------------------------------------------------------------------
+
+[[mod]]
+id = "modkit"
+name = "modkit (menu and settings base)"
+source = "drumkilla"
+status = "existing"
+claims = [
+  { control = "menu:CONFIG/Mods",           kind = "new", does = "the mods' device-wide settings page" },
+  { control = "menu:CONFIG/Mods/Last Page", kind = "new", does = "FUNC + TRACK reopens the last Track Setup row" },
+  { control = "key:FUNC+TRACK",             kind = "refine", does = "opens Track Setup on the last row / mod page (when Last Page is ON)" },
+]
+
+[[mod]]
+id = "latching-mute"
+name = "Latching track mute"
+source = "drumkilla"
+status = "existing"
+claims = [
+  { control = "key:TRACK+FUNC", kind = "new", does = "hold TRACK, tap FUNC: latch mute mode" },
+  { control = "key:FUNC",       kind = "refine", does = "a short tap leaves latched mute mode", view = ["latched-mute"] },
+  { control = "key:PAD",        kind = "refine", does = "mutes / unmutes without holding FUNC", view = ["latched-mute"] },
+]
+
+[[mod]]
+id = "trig-preview"
+name = "Trig preview"
+source = "drumkilla"
+status = "existing"
+claims = [
+  { control = "key:TRIG(hold)+PAGE", kind = "new", does = "sound the held step", view = ["grid"], transport = ["stopped"] },
+]
+
+[[mod]]
+id = "browser-scroll"
+name = "Scroll long names"
+source = "drumkilla"
+status = "existing"
+claims = []   # display only
+
+[[mod]]
+id = "usb16"
+name = "16-channel USB audio"
+source = "drumkilla"
+status = "existing"
+claims = [
+  { control = "menu:CONFIG/DEVICE/USB MODE", kind = "refine", does = "adds A16 (16 channels) between A+M and MID" },
+]
+
+[[mod]]
+id = "attack"
+name = "Amp attack"
+source = "drumkilla"
+status = "existing"
+claims = [
+  { control = "func:DECAY", kind = "new", does = "amp attack (p-lockable, LFO destination)" },
+]
+
+[[mod]]
+id = "stereo"
+name = "Stereo samples"
+source = "drumkilla"
+status = "existing"
+claims = [
+  { control = "menu:TRACK SETUP/Chan",  kind = "new", does = "ST / MONO per track" },
+  { control = "menu:CONFIG/Mods/Upload", kind = "new", does = "MON / ST upload" },
+]
+
+[[mod]]
+id = "stretch"
+name = "Time-stretch"
+source = "drumkilla"
+status = "existing"
+claims = [
+  { control = "menu:TRACK SETUP/Strch",      kind = "new", does = "stretch page" },
+  { control = "menu:TRACK SETUP/Strch/Play", kind = "new", does = "STD / STR / BPM" },
+  { control = "menu:TRACK SETUP/Strch/Time", kind = "new", does = "25 to 400 %" },
+  { control = "menu:TRACK SETUP/Strch/Len",  kind = "new", does = "1 to 128 sixteenths" },
+  { control = "menu:TRACK SETUP/Strch/Cyc",  kind = "new", does = "cycle 20 to 2000 frames" },
+  { control = "menu:TRACK SETUP/Strch/When", kind = "new", does = "PRE / POST sample start and length" },
+]
+
+[[mod]]
+id = "smpl-edit"
+name = "Sample edit"
+source = "drumkilla"
+status = "existing"
+claims = [
+  { control = "knob:SAMPLE_START",  kind = "refine", does = "finer steps, waveform popup", engines = ["SMPL"] },
+  { control = "knob:SAMPLE_LENGTH", kind = "refine", does = "finer steps, waveform popup", engines = ["SMPL"] },
+  { control = "key:PAGE",           kind = "refine", does = "hold for x128 zoom", view = ["smpl-popup"] },
+  { control = "enc:LEVEL_DATA",     kind = "refine", does = "zoom x1 to x4096", view = ["smpl-popup"] },
+  { control = "key:LEVEL_DATA(push)", kind = "new", does = "pin the popup open", view = ["smpl-popup"] },
+  { control = "menu:TRACK SETUP/Zero", kind = "new", does = "zero-crossing snap OFF / ON" },
+]
+
+[[mod]]
+id = "duck"
+name = "Sidechain duck"
+source = "drumkilla"
+status = "existing"
+claims = [
+  { control = "menu:TRACK SETUP/Duck", kind = "new", does = "Src / Amt / Rel" },
+]
+
+# ---------------------------------------------------------------------------------------------------------------
+# modded-samples (this repo). Status: planned until code exists, then in-progress / done.
+# ---------------------------------------------------------------------------------------------------------------
+
+[[mod]]
+id = "acid"
+name = "ACID track engine (Open303)"
+source = "modded-samples"
+status = "in-progress"
+phase = "B1-B3"
+claims = [
+  { control = "menu:TRACK SETUP/Engine", kind = "new",   does = "SMPL / ACID" },
+  { control = "knob:SAMPLE_START",       kind = "remap", does = "env mod", engines = ["ACID"] },
+  { control = "knob:SAMPLE_LENGTH",      kind = "remap", does = "waveform saw / square", engines = ["ACID"] },
+  { control = "knob:DECAY",              kind = "refine", does = "filter env and amp decay", engines = ["ACID"] },
+  { control = "knob:VOLUME_DIST",        kind = "refine", does = "volume, stock distortion as 303 drive", engines = ["ACID"] },
+]
+
+[[mod]]
+id = "auto-stretch"
+name = "AUTO stretch (filename BPM / bars) and CLEAN algorithm"
+source = "modded-samples"
+status = "planned"
+phase = "B4"
+claims = [
+  { control = "menu:TRACK SETUP/Strch/Play", kind = "refine", extends = "stretch", does = "adds AUTO" },
+  { control = "menu:TRACK SETUP/Strch/BPM",  kind = "new", does = "loop BPM, from filename, editable" },
+  { control = "menu:TRACK SETUP/Strch/Bars", kind = "new", does = "1, 2, 4, 8, 16 bars" },
+  { control = "menu:TRACK SETUP/Strch/Algo", kind = "new", does = "AKAI / CLEAN" },
+  { control = "menu:TRACK SETUP/Strch/Keep", kind = "new", does = "keep length for chromatic one-shots" },
+]
+
+[[mod]]
+id = "chop"
+name = "Chop (sequenced, saved with the pattern)"
+source = "modded-samples"
+status = "planned"
+phase = "B6"
+claims = [
+  { control = "menu:TRACK SETUP/Chop", kind = "new", does = "Slices, Detect, Amount, Style, Seed, Commit" },
+]
+
+[[mod]]
+id = "live-chop"
+name = "Live Chop (held, performance)"
+source = "modded-samples"
+status = "planned"
+phase = "B6"
+claims = [
+  { control = "key:RETRIG+TRIG", kind = "new", does = "trigs 1-8 pick a move, 9-16 a rate, while held", view = ["grid"], transport = ["playing"], verify = true },
+]
+
+[[mod]]
+id = "step-rec"
+name = "Step record (port)"
+source = "modded-cycles"
+status = "planned"
+phase = "B5"
+claims = [
+  { control = "key:REC(double)", kind = "new",    does = "enter / leave step record", transport = ["stopped"] },
+  { control = "key:TRIG",        kind = "refine", does = "note into the current step", view = ["step-rec"] },
+  { control = "key:PAD",         kind = "refine", does = "note for that track into the current step", view = ["step-rec"] },
+  { control = "key:PLAY",        kind = "refine", does = "skip a step", view = ["step-rec"] },
+  { control = "key:STOP",        kind = "refine", does = "step back", view = ["step-rec"] },
+]
+
+[[mod]]
+id = "trig-hold"
+name = "Easier trig removal (port)"
+source = "modded-cycles"
+status = "planned"
+phase = "B5"
+claims = [
+  { control = "key:TRIG", kind = "refine", does = "release within 500 ms (was 200 ms) removes the trig", view = ["grid"] },
+]
+
+[[mod]]
+id = "tempo-max"
+name = "Tempo up to 546 BPM (port)"
+source = "modded-cycles"
+status = "planned"
+phase = "B5"
+claims = [
+  { control = "menu:TEMPO/BPM", kind = "refine", does = "range 30 to 546 BPM" },
+]
+
+[[mod]]
+id = "boot-logo"
+name = "modded-samples boot animation"
+source = "modded-samples"
+status = "in-progress"
+phase = "B5"
+claims = []   # display only, runs before the UI
+
+[[mod]]
+id = "fast-audio"
+name = "Fast audio (port from the Cycles)"
+source = "drumkilla"
+status = "planned"
+phase = "B5"
+claims = []
+
+[[mod]]
+id = "arp"
+name = "Arpeggiator (port)"
+source = "modded-cycles"
+status = "planned"
+phase = "B7"
+claims = [
+  { control = "menu:RETRIG SETUP/Arp", kind = "new", does = "UP / DOWN / UPDN / RAND / PLAY / OFF", verify = true },
+  { control = "menu:RETRIG SETUP/Oct", kind = "new", does = "1 to 4 octaves", verify = true },
+  { control = "key:RETRIG+TRIG",       kind = "refine", does = "held notes arpeggiate instead of retrig", view = ["keyboard"] },
+]
+
+[[mod]]
+id = "tx6-map"
+name = "TX-6 map"
+source = "modded-samples"
+status = "planned"
+phase = "B7"
+claims = [
+  { control = "midi:CH1 CC1-31",       kind = "new", does = "TX-6 faders, knobs, buttons to the six tracks" },
+  { control = "menu:CONFIG/Mods/TX-6", kind = "new", does = "OFF / ON" },
+]
