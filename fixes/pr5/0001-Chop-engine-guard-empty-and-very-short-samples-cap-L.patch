@@ -1,0 +1,95 @@
+From 1f3af42eb0c5d74875e1e3e278cbce0fbd5310aa Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 20:33:08 +0000
+Subject: [PATCH] Chop engine: guard empty and very short samples, cap Live
+ Fill shift
+
+- chop_table_build hung forever on a 0-frame sample (wrap loops in classify)
+  and put slice starts past the end of short samples (start[31]=1984 for a
+  1000-frame sample, giving negative slice lengths). Slices now keep at least
+  two analysis hops each; samples under 128 frames get one slice.
+- chop_steps_per_slice never returns 0 (chop_pattern_straight divides by it).
+- Native-tempo grid lock skips steps == 0 (division by zero).
+- Live Fill: rate >> (k/4) was undefined past 128 held steps; on 68k a shift
+  of 64+ wraps and the roll would restart slow. Capped at 31.
+
+All 11 scenario renders are bit-identical to before; make check and make m68k pass.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RrKeqiLj1j2f3rmU9bGSFL
+---
+ chop/engine/chop_moves.c |  2 +-
+ chop/engine/chop_play.c  |  2 +-
+ chop/engine/chop_slice.c | 16 +++++++++++++++-
+ 3 files changed, 17 insertions(+), 3 deletions(-)
+
+diff --git a/chop/engine/chop_moves.c b/chop/engine/chop_moves.c
+index 7eb46bf..82de4ef 100644
+--- a/chop/engine/chop_moves.c
++++ b/chop/engine/chop_moves.c
+@@ -308,7 +308,7 @@ static void live_step(chop_engine_t *e, const seq_ctx *c, chop_live_t *l, uint32
+         break;
+     case CHOP_LIVE_FILL:
+         if (k % 4u == 0) {
+-            uint32_t per = rate_q8 >> (k / 4u), min = e->step_q8 / 4u;
++            uint32_t sh = k / 4u, per = sh < 32u ? rate_q8 >> sh : 0, min = e->step_q8 / 4u;
+             play_slice(e, pick_role(c->t, CHOP_ROLE_SNARE, l->slice, hash3(l->press_step, 7, 7)),
+                        0, 4, out);
+             out->period_q8 = per < min ? min : per;
+diff --git a/chop/engine/chop_play.c b/chop/engine/chop_play.c
+index 38bdcfb..af54494 100644
+--- a/chop/engine/chop_play.c
++++ b/chop/engine/chop_play.c
+@@ -24,7 +24,7 @@ void chop_engine_init(chop_engine_t *e, const chop_table_t *t, const int16_t *pc
+     e->native = (uint8_t)(loop_bpm10 && project_bpm10 == loop_bpm10);
+     /* 48000 * 60 / 4 = 720000 samples per step at 1 BPM; * 10 for bpm10, * 256 for Q8 */
+     e->step_q8 = 1843200000u / (project_bpm10 ? project_bpm10 : 1200);
+-    if (e->native && t->frames < (1u << 23))
++    if (e->native && t->steps && t->frames < (1u << 23))
+         e->step_q8 = (t->frames << 8) / t->steps; /* lock the grid to the loop exactly */
+     e->tol = (e->step_q8 >> 8) / 4;
+     e->xf = CHOP_XFADE;
+diff --git a/chop/engine/chop_slice.c b/chop/engine/chop_slice.c
+index 246c60f..0bc0afb 100644
+--- a/chop/engine/chop_slice.c
++++ b/chop/engine/chop_slice.c
+@@ -118,7 +118,8 @@ static void classify(chop_table_t *t, const int16_t *pcm, const uint8_t *hit)
+ 
+ uint16_t chop_steps_per_slice(const chop_table_t *t)
+ {
+-    return (uint16_t)(t->steps / t->count);
++    uint16_t L = t->count ? (uint16_t)(t->steps / t->count) : 0;
++    return L ? L : 1; /* callers divide by it */
+ }
+ 
+ void chop_table_build(chop_table_t *t, const int16_t *pcm, uint32_t frames,
+@@ -131,6 +132,9 @@ void chop_table_build(chop_table_t *t, const int16_t *pcm, uint32_t frames,
+ 
+     if (count > CHOP_MAX_SLICES) count = CHOP_MAX_SLICES;
+     while (count > 1 && count > steps) count >>= 1; /* a slice is at least one step */
++    /* very short samples: each slice keeps at least two analysis hops, so starts stay
++     * inside the sample and slice lengths never go negative */
++    while (count > 1 && frames / count < 2 * HOP) count >>= 1;
+     if (count < 1) count = 1;
+     t->frames = frames;
+     t->steps = steps;
+@@ -141,6 +145,16 @@ void chop_table_build(chop_table_t *t, const int16_t *pcm, uint32_t frames,
+ 
+     for (i = 0; i <= count; i++) { best_o[i] = 0; best_k[i] = -1; }
+ 
++    if (frames < 2 * HOP) {
++        /* empty or tiny sample: one slice, nothing to analyse (the wrap loops in
++         * classify() would never end on frames == 0) */
++        t->start[0] = 0;
++        t->start[1] = frames;
++        t->role[0] = CHOP_ROLE_OTHER;
++        t->level[0] = 0;
++        return;
++    }
++
+     if (detect == CHOP_DETECT_TRANSIENT) {
+         /* One pass over the sample: log energy of the first difference per hop
+          * (high frequencies, so a kick's body or a room tail doesn't hide the next
+-- 
+2.43.0
+

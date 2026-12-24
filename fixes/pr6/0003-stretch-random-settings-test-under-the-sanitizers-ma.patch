@@ -1,0 +1,111 @@
+From 0752b82384775c2f6119a7cac1f1baf1bd88c836 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 20:44:34 +0000
+Subject: [PATCH 3/3] stretch: random-settings test under the sanitizers (make
+ fuzz, in CI)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RrKeqiLj1j2f3rmU9bGSFL
+---
+ .github/workflows/stretch.yml |  4 ++++
+ stretch/Makefile              | 10 ++++++++-
+ stretch/README.md             |  1 +
+ stretch/tests/fuzz_stretch.c  | 38 +++++++++++++++++++++++++++++++++++
+ 4 files changed, 52 insertions(+), 1 deletion(-)
+ create mode 100644 stretch/tests/fuzz_stretch.c
+
+diff --git a/.github/workflows/stretch.yml b/.github/workflows/stretch.yml
+index 4bad763..e26a5d9 100644
+--- a/.github/workflows/stretch.yml
++++ b/.github/workflows/stretch.yml
+@@ -26,6 +26,10 @@ jobs:
+       - name: Filename parser tests
+         working-directory: stretch
+         run: make test
++      - name: Random-settings test under the sanitizers
++        working-directory: stretch
++        timeout-minutes: 5
++        run: make fuzz
+       - name: Render the synthetic loops, count ColdFire instructions, write the report
+         working-directory: stretch
+         run: |
+diff --git a/stretch/Makefile b/stretch/Makefile
+index 2839699..bfe48f4 100644
+--- a/stretch/Makefile
++++ b/stretch/Makefile
+@@ -22,7 +22,15 @@ coldfire: $(SRC)
+ test: build/test_fname
+ 	./build/test_fname
+ 
++# Random settings (short samples, wide searches, low pitch) under the sanitizers.
++build/fuzz_stretch: tests/fuzz_stretch.c src/stretch.c src/stretch.h
++	@mkdir -p build
++	$(CC) -std=c99 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc -o $@ tests/fuzz_stretch.c src/stretch.c
++
++fuzz: build/fuzz_stretch
++	./build/fuzz_stretch
++
+ clean:
+ 	rm -rf build out
+ 
+-.PHONY: all test clean coldfire
++.PHONY: all test fuzz clean coldfire
+diff --git a/stretch/README.md b/stretch/README.md
+index 90688fa..1c1863e 100644
+--- a/stretch/README.md
++++ b/stretch/README.md
+@@ -19,6 +19,7 @@ its cost is measured by counting every ColdFire instruction in an emulator.
+ | `src/fname_tempo.c/.h` | Reads BPM and bars from a file name, with fallbacks. No libc, no floats. |
+ | `src/stretch.c/.h` | The stretch voice: STD / AKAI / CLEAN, tempo-locked to the sequencer. |
+ | `tests/test_fname.c` | 25 parser cases (`make test`). |
++| `tests/fuzz_stretch.c` | 500 random voices (short samples, wide searches, low pitch) under AddressSanitizer and UBSan (`make fuzz`). |
+ | `tools/stretch_render.c` | Harness: plays a loop like the M:S would (a trig every Len, 32-frame blocks, optional tempo ramp) and writes a WAV plus a JSON line. |
+ | `tools/analyze.py` | Measures lock, seam, onsets, colour and chord artifacts; writes `results/report.md`. numpy only. |
+ | `tools/cf_bench.c`, `tools/cf_count.py` | ColdFire build of the engine and an instruction counter running under `qemu-m68k -cpu cfv4e`. |
+diff --git a/stretch/tests/fuzz_stretch.c b/stretch/tests/fuzz_stretch.c
+new file mode 100644
+index 0000000..03d4fcd
+--- /dev/null
++++ b/stretch/tests/fuzz_stretch.c
+@@ -0,0 +1,38 @@
++/* Random-settings smoke test for the stretch voice. Build with
++ * -fsanitize=address,undefined (make fuzz): any out-of-bounds read, overflow
++ * or runaway loop shows up as a sanitizer error or a timeout.
++ * Usage: fuzz_stretch [iterations]  (default 500) */
++#include "stretch.h"
++#include <stdio.h>
++#include <stdlib.h>
++
++int main(int argc, char **argv)
++{
++    int iters = argc > 1 ? atoi(argv[1]) : 500;
++    int16_t out[32];
++    srand(7);
++    for (int it = 0; it < iters; it++) {
++        uint32_t len = 1 + (uint32_t)(rand() % 6000);
++        int16_t *p = malloc(len * sizeof *p);
++        if (!p) return 1;
++        for (uint32_t i = 0; i < len; i++) p[i] = (int16_t)(rand() - RAND_MAX / 2);
++        st_src_t s = { p, len, (uint8_t)(rand() & 1) };
++        st_voice_t v;
++        st_defaults(&v, rand() % 3);
++        if (rand() & 1) v.cyc = (uint16_t)(20 + rand() % 4077);
++        if (rand() & 1) v.xfade = (uint16_t)(rand() % 300);
++        v.pitch_q16 = 32768u + (uint32_t)(rand() % 98304);    /* -12 .. +7 semitones */
++        if (v.algo == ST_CLEAN) {
++            v.decim = (uint8_t)(1 + rand() % 16);
++            v.search = (uint16_t)(rand() % 900);
++            v.match = (uint16_t)(rand() % 1024);
++        }
++        st_trig(&v, &s, (uint32_t)(rand() % 65));
++        uint32_t ds = st_dseq_q32(300 + (uint32_t)(rand() % 2500), 48000);
++        for (int b = 0; b < 3000; b++)
++            st_render(&v, &s, out, 32, ds);
++        free(p);
++    }
++    printf("fuzz: %d random voices, no errors\n", iters);
++    return 0;
++}
+-- 
+2.43.0
+

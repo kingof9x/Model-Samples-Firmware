@@ -1,0 +1,82 @@
+From bbc26992dd44ad3e2331b62fa4e07a0390f4906c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 20:44:34 +0000
+Subject: [PATCH 2/3] stretch: fix two out-of-bounds reads and a hang in CLEAN
+
+Found by running random settings under AddressSanitizer:
+
+- CLEAN search wider than the sample (a short looped sample or single
+  cycle with the default 256-frame search): a candidate below zero was
+  wrapped by adding len once, stayed negative, became ~4e9 as unsigned,
+  and sad_slow() then looped millions of times per point. One 32-frame
+  block took about 1 s on a PC; on the device that stalls audio. Now a
+  real modulo.
+- CLEAN below original pitch: the in-bounds check used the pitched span,
+  but sad_fast() reads match frames at unit rate, so it read past the end
+  of the sample.
+- Pitched fast path: the room check ignored the read head's fraction and
+  could read one frame past the end of the sample.
+
+Every run_all.sh render is bit-identical to before.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01RrKeqiLj1j2f3rmU9bGSFL
+---
+ stretch/src/stretch.c | 25 ++++++++++++++++---------
+ 1 file changed, 16 insertions(+), 9 deletions(-)
+
+diff --git a/stretch/src/stretch.c b/stretch/src/stretch.c
+index 49a43f0..582fc19 100644
+--- a/stretch/src/stretch.c
++++ b/stretch/src/stretch.c
+@@ -182,7 +182,10 @@ static void search_run(st_voice_t *v, const st_src_t *s, uint32_t upto)
+     const uint32_t D = v->decim ? v->decim : 1;
+     const uint32_t L = v->match ? v->match : v->hop;
+     const uint32_t npts = L / D;
+-    const uint32_t span = (uint32_t)(((uint64_t)L * v->pitch_q16) >> 16) + 1;
++    /* sad_fast() reads L frames at unit rate whatever the pitch, so below
++     * original pitch the bounds check must still cover L frames. */
++    const uint32_t lp = (uint32_t)(((uint64_t)L * v->pitch_q16) >> 16);
++    const uint32_t span = (lp > L ? lp : L) + 1;
+     const uint32_t ncoarse = 1 + 2 * (v->search / D);
+     const int32_t tgt = (int32_t)v->s_tgt;
+     if (upto > v->s_n) upto = v->s_n;
+@@ -201,15 +204,16 @@ static void search_run(st_voice_t *v, const st_src_t *s, uint32_t upto)
+             c = v->s_c0 + ((j & 1) ? off : -off);
+         }
+         uint32_t uc;
+-        if (c < 0) {
++        if (c < 0 || (uint32_t)c >= s->len) {
+             if (!s->loop) continue;
+-            uc = (uint32_t)(c + (int32_t)s->len);
+-        } else if ((uint32_t)c >= s->len) {
+-            if (!s->loop) continue;
+-            uc = (uint32_t)c - s->len;
+-        } else {
+-            uc = (uint32_t)c;
++            /* The search can be wider than the whole sample (a short looped
++             * one-shot or a single cycle): wrap with a real modulo. Adding or
++             * subtracting len once left c negative, so uc became ~4e9 and
++             * sad_slow() spent millions of steps per point wrapping it back. */
++            c %= (int32_t)s->len;
++            if (c < 0) c += (int32_t)s->len;
+         }
++        uc = (uint32_t)c;
+         uint32_t d = sad(v, s, v->s_tail, uc, npts, span, v->s_best);
+         if (d < v->s_best) { v->s_best = d; v->s_bestc = (int32_t)uc; }
+     }
+@@ -381,7 +385,10 @@ void st_render(st_voice_t *v, const st_src_t *s, int16_t *out, uint32_t n,
+             if (s->loop && v->cur.i >= s->len) v->cur.i -= s->len;
+             continue;
+         }
+-        uint32_t need = (uint32_t)(((uint64_t)m * v->pitch_q16) >> 16) + 2;
++        /* Last read is p[i + floor((f + (m-1) x pitch) / 65536) + 1]; with the
++         * fraction f up to almost 1 that is up to floor(m x pitch) + 2, so the
++         * run needs that + 1 frames of room (+2 read one past the sample). */
++        uint32_t need = (uint32_t)(((uint64_t)m * v->pitch_q16) >> 16) + 3;
+         if (v->pitch_q16 != 65536 && room(s, v->cur.i) >= need &&
+             (!v->fading || room(s, v->tail.i) >= need)) {
+             /* Pitched fast path: linear interpolation, no wrap inside this run. */
+-- 
+2.43.0
+
