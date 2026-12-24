@@ -182,7 +182,10 @@ static void search_run(st_voice_t *v, const st_src_t *s, uint32_t upto)
     const uint32_t D = v->decim ? v->decim : 1;
     const uint32_t L = v->match ? v->match : v->hop;
     const uint32_t npts = L / D;
-    const uint32_t span = (uint32_t)(((uint64_t)L * v->pitch_q16) >> 16) + 1;
+    /* sad_fast() reads L frames at unit rate whatever the pitch, so below
+     * original pitch the bounds check must still cover L frames. */
+    const uint32_t lp = (uint32_t)(((uint64_t)L * v->pitch_q16) >> 16);
+    const uint32_t span = (lp > L ? lp : L) + 1;
     const uint32_t ncoarse = 1 + 2 * (v->search / D);
     const int32_t tgt = (int32_t)v->s_tgt;
     if (upto > v->s_n) upto = v->s_n;
@@ -201,15 +204,16 @@ static void search_run(st_voice_t *v, const st_src_t *s, uint32_t upto)
             c = v->s_c0 + ((j & 1) ? off : -off);
         }
         uint32_t uc;
-        if (c < 0) {
+        if (c < 0 || (uint32_t)c >= s->len) {
             if (!s->loop) continue;
-            uc = (uint32_t)(c + (int32_t)s->len);
-        } else if ((uint32_t)c >= s->len) {
-            if (!s->loop) continue;
-            uc = (uint32_t)c - s->len;
-        } else {
-            uc = (uint32_t)c;
+            /* The search can be wider than the whole sample (a short looped
+             * one-shot or a single cycle): wrap with a real modulo. Adding or
+             * subtracting len once left c negative, so uc became ~4e9 and
+             * sad_slow() spent millions of steps per point wrapping it back. */
+            c %= (int32_t)s->len;
+            if (c < 0) c += (int32_t)s->len;
         }
+        uc = (uint32_t)c;
         uint32_t d = sad(v, s, v->s_tail, uc, npts, span, v->s_best);
         if (d < v->s_best) { v->s_best = d; v->s_bestc = (int32_t)uc; }
     }
@@ -381,7 +385,10 @@ void st_render(st_voice_t *v, const st_src_t *s, int16_t *out, uint32_t n,
             if (s->loop && v->cur.i >= s->len) v->cur.i -= s->len;
             continue;
         }
-        uint32_t need = (uint32_t)(((uint64_t)m * v->pitch_q16) >> 16) + 2;
+        /* Last read is p[i + floor((f + (m-1) x pitch) / 65536) + 1]; with the
+         * fraction f up to almost 1 that is up to floor(m x pitch) + 2, so the
+         * run needs that + 1 frames of room (+2 read one past the sample). */
+        uint32_t need = (uint32_t)(((uint64_t)m * v->pitch_q16) >> 16) + 3;
         if (v->pitch_q16 != 65536 && room(s, v->cur.i) >= need &&
             (!v->fading || room(s, v->tail.i) >= need)) {
             /* Pitched fast path: linear interpolation, no wrap inside this run. */
