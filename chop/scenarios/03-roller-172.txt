@@ -1,0 +1,8 @@
+# Subtle roller chop: swaps and stutters.
+break breaks/brk03-roller_172bpm_2bar.wav
+pattern_len 64
+bars 8
+amount 40
+style roller
+seed 3
+fill 4

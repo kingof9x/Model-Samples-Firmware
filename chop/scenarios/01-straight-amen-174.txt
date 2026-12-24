@@ -1,0 +1,4 @@
+# Chop off: the pattern plays the loop straight. Must match the source loop exactly.
+break breaks/brk01-amenish_174bpm_2bar.wav
+bars 8
+amount 0

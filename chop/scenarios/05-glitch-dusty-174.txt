@@ -1,0 +1,9 @@
+# Dusty 4-bar loop, 32 slices (8th notes), glitch style.
+break breaks/brk01-amenish-dusty_174bpm_4bar.wav
+pattern_len 64
+bars 8
+slices 32
+amount 50
+style glitch
+seed 5
+fill 4

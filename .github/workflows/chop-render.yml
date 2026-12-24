@@ -1,0 +1,30 @@
+name: Chop renders
+
+on:
+  pull_request:
+    paths: ["chop/**", ".github/workflows/chop-render.yml"]
+  push:
+    branches: [main]
+    paths: ["chop/**", ".github/workflows/chop-render.yml"]
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: chop
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, render every scenario and check for clicks and dropouts
+        run: make check
+      - name: Engine builds integer-only for a 68k CPU
+        run: |
+          if clang --print-targets | grep -q m68k; then make m68k; else echo "::notice::clang has no m68k target here, skipped"; fi
+      - name: Upload the WAV files
+        # The account's artifact storage can run out; the renders are checked above either way.
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: chop-renders
+          path: chop/build/renders/*.wav

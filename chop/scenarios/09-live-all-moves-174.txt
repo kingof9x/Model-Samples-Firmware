@@ -1,0 +1,17 @@
+# Live Chop: each of the 8 moves held for a while over a light Chop.
+break breaks/brk01-amenish_174bpm_2bar.wav
+pattern_len 64
+bars 10
+amount 25
+style roller
+seed 4
+live 2.1 4 roll 1/32
+live 2.9 8 stutter 1/8
+live 3.9 8 reverse 1/16
+live 4.9 8 halftime 1/16
+live 5.9 8 shuffle 1/16
+live 6.9 8 swap 1/16
+live 7.9 8 fill 1/8
+live 8.9 8 scatter 1/16
+live 9.5 4 roll 1/8t
+live 9.13 4 roll 1/64
