@@ -24,7 +24,7 @@ void chop_engine_init(chop_engine_t *e, const chop_table_t *t, const int16_t *pc
     e->native = (uint8_t)(loop_bpm10 && project_bpm10 == loop_bpm10);
     /* 48000 * 60 / 4 = 720000 samples per step at 1 BPM; * 10 for bpm10, * 256 for Q8 */
     e->step_q8 = 1843200000u / (project_bpm10 ? project_bpm10 : 1200);
-    if (e->native && t->frames < (1u << 23))
+    if (e->native && t->steps && t->frames < (1u << 23))
         e->step_q8 = (t->frames << 8) / t->steps; /* lock the grid to the loop exactly */
     e->tol = (e->step_q8 >> 8) / 4;
     e->xf = CHOP_XFADE;

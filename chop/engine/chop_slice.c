@@ -118,7 +118,8 @@ static void classify(chop_table_t *t, const int16_t *pcm, const uint8_t *hit)
 
 uint16_t chop_steps_per_slice(const chop_table_t *t)
 {
-    return (uint16_t)(t->steps / t->count);
+    uint16_t L = t->count ? (uint16_t)(t->steps / t->count) : 0;
+    return L ? L : 1; /* callers divide by it */
 }
 
 void chop_table_build(chop_table_t *t, const int16_t *pcm, uint32_t frames,
@@ -131,6 +132,9 @@ void chop_table_build(chop_table_t *t, const int16_t *pcm, uint32_t frames,
 
     if (count > CHOP_MAX_SLICES) count = CHOP_MAX_SLICES;
     while (count > 1 && count > steps) count >>= 1; /* a slice is at least one step */
+    /* very short samples: each slice keeps at least two analysis hops, so starts stay
+     * inside the sample and slice lengths never go negative */
+    while (count > 1 && frames / count < 2 * HOP) count >>= 1;
     if (count < 1) count = 1;
     t->frames = frames;
     t->steps = steps;
@@ -140,6 +144,16 @@ void chop_table_build(chop_table_t *t, const int16_t *pcm, uint32_t frames,
     w = spacing / 4;
 
     for (i = 0; i <= count; i++) { best_o[i] = 0; best_k[i] = -1; }
+
+    if (frames < 2 * HOP) {
+        /* empty or tiny sample: one slice, nothing to analyse (the wrap loops in
+         * classify() would never end on frames == 0) */
+        t->start[0] = 0;
+        t->start[1] = frames;
+        t->role[0] = CHOP_ROLE_OTHER;
+        t->level[0] = 0;
+        return;
+    }
 
     if (detect == CHOP_DETECT_TRANSIENT) {
         /* One pass over the sample: log energy of the first difference per hop

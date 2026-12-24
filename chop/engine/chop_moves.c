@@ -308,7 +308,7 @@ static void live_step(chop_engine_t *e, const seq_ctx *c, chop_live_t *l, uint32
         break;
     case CHOP_LIVE_FILL:
         if (k % 4u == 0) {
-            uint32_t per = rate_q8 >> (k / 4u), min = e->step_q8 / 4u;
+            uint32_t sh = k / 4u, per = sh < 32u ? rate_q8 >> sh : 0, min = e->step_q8 / 4u;
             play_slice(e, pick_role(c->t, CHOP_ROLE_SNARE, l->slice, hash3(l->press_step, 7, 7)),
                        0, 4, out);
             out->period_q8 = per < min ? min : per;
