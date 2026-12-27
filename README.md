@@ -13,11 +13,11 @@ Unofficial, not affiliated with Elektron. This repo contains no Elektron firmwar
 
 | Mod | What it does | Where |
 | --- | --- | --- |
-| ACID | A 303-style synth engine you can pick for any track | [#1](https://github.com/kingof9x/model-samples-mods/pull/1) |
-| AUTO stretch | Fits loops to the project tempo, using the BPM and bars in the file name | [#6](https://github.com/kingof9x/model-samples-mods/pull/6) |
-| Chop and Live Chop | Rearranges breaks, either saved with the pattern or while you hold keys | [#5](https://github.com/kingof9x/model-samples-mods/pull/5) |
-| Arp | Arpeggiates held notes, set from the RETRIG SETUP menu | [#3](https://github.com/kingof9x/model-samples-mods/pull/3) |
-| Boot logo and small ports | Startup animation, tempo up to 546 BPM, step record | [#2](https://github.com/kingof9x/model-samples-mods/pull/2) |
+| ACID | A 303-style synth engine you can pick for any track | [#1](https://github.com/kingof9x/Model-Samples-Firmware/pull/1) |
+| AUTO stretch | Fits loops to the project tempo, using the BPM and bars in the file name | [#6](https://github.com/kingof9x/Model-Samples-Firmware/pull/6) |
+| Chop and Live Chop | Rearranges breaks, either saved with the pattern or while you hold keys | [#5](https://github.com/kingof9x/Model-Samples-Firmware/pull/5) |
+| Arp | Arpeggiates held notes, set from the RETRIG SETUP menu | [#3](https://github.com/kingof9x/Model-Samples-Firmware/pull/3) |
+| Boot logo and small ports | Startup animation, tempo up to 546 BPM, step record | [#2](https://github.com/kingof9x/Model-Samples-Firmware/pull/2) |
 
 These are designed to sit alongside the existing
 [drumkilla mods](https://github.com/drumkilla/elektron-model-tweaks), which already add amp attack, finer sample
@@ -46,5 +46,5 @@ CUTOFF behaves there is still undecided.
 
 ## More
 
-- [Developer setup and uninstall](https://github.com/kingof9x/model-samples-mods/pull/4)
-- [Notes on how the stock OS plays voices](https://github.com/kingof9x/model-samples-mods/pull/8)
+- [Developer setup and uninstall](https://github.com/kingof9x/Model-Samples-Firmware/pull/4)
+- [Notes on how the stock OS plays voices](https://github.com/kingof9x/Model-Samples-Firmware/pull/8)
